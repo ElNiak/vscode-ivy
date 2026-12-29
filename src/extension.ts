@@ -128,7 +128,7 @@ export async function activate(
             const pythonPath = await findPython();
             if (!pythonPath) {
                 vscode.window.showErrorMessage(
-                    "Ivy LSP: No Python interpreter found. Install Python 3.10+."
+                    "Ivy LSP: No Python interpreter found. Install Python 3.11+."
                 );
                 return;
             }
@@ -731,7 +731,7 @@ async function startClient(
         vscode.window.showWarningMessage(
             "Ivy LSP: No Python interpreter found. " +
                 "Syntax highlighting is still active. " +
-                'Set "ivy.pythonPath" or install Python 3.10+ to enable language support.'
+                'Set "ivy.pythonPath" or install Python 3.11+ to enable language support.'
         );
         setStatus("syntax-only");
         return;
