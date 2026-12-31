@@ -182,7 +182,7 @@ No prerequisites. The TextMate grammar works standalone.
 
 ### Full LSP Support
 
-Requires Python 3.10+ and the `ivy_lsp` package:
+Requires Python 3.11+ and the `ivy_lsp` package:
 
 ```bash
 pip install "ivy-lsp @ git+https://github.com/ElNiak/ivy-lsp.git"
@@ -299,7 +299,7 @@ Example `.vscode/settings.json`:
 
 ### "No Python interpreter found"
 
-Set `ivy.pythonPath` in your VS Code settings to point to a Python 3.10+ interpreter.
+Set `ivy.pythonPath` in your VS Code settings to point to a Python 3.11+ interpreter.
 
 ### "ivy_lsp package is not installed"
 
