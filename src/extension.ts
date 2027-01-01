@@ -788,7 +788,7 @@ async function startClient(
             // Find a system python to create the venv from.
             // The pythonPath we found may be a workspace venv without ivy-lsp;
             // for venv creation we need any working Python.
-            let basePython = pythonPath;
+            const basePython = pythonPath;
             if (!(await isPythonValid(basePython))) {
                 setStatus("syntax-only");
                 return;
