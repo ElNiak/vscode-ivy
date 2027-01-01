@@ -1,215 +1,199 @@
 /** Webview dashboard panel for Ivy LSP monitoring. */
 
-import * as vscode from "vscode";
-import { LspStateTracker } from "./lspStateTracker";
-import { escapeHtml, formatDuration, getNonce } from "./utils";
+import * as vscode from 'vscode';
+import { LspStateTracker } from './lspStateTracker';
+import { escapeHtml, formatDuration, getNonce } from './utils';
 
 export class DashboardPanel {
-    private static _panel: vscode.WebviewPanel | undefined;
-    private _disposables: vscode.Disposable[] = [];
-    private _disposed = false;
+  private static _panel: vscode.WebviewPanel | undefined;
+  private _disposables: vscode.Disposable[] = [];
+  private _disposed = false;
 
-    static show(
-        context: vscode.ExtensionContext,
-        tracker: LspStateTracker
-    ): void {
-        if (DashboardPanel._panel) {
-            DashboardPanel._panel.reveal();
-            return;
-        }
-        const panel = vscode.window.createWebviewPanel(
-            "ivyDashboard",
-            "Ivy LSP Dashboard",
-            vscode.ViewColumn.One,
-            { enableScripts: true, retainContextWhenHidden: true }
-        );
-        DashboardPanel._panel = panel;
-
-        const instance = new DashboardPanel(panel, tracker);
-        instance._disposables.push(
-            panel.onDidDispose(() => {
-                DashboardPanel._panel = undefined;
-                instance.dispose();
-            })
-        );
+  static show(context: vscode.ExtensionContext, tracker: LspStateTracker): void {
+    if (DashboardPanel._panel) {
+      DashboardPanel._panel.reveal();
+      return;
     }
+    const panel = vscode.window.createWebviewPanel(
+      'ivyDashboard',
+      'Ivy LSP Dashboard',
+      vscode.ViewColumn.One,
+      { enableScripts: true, retainContextWhenHidden: true },
+    );
+    DashboardPanel._panel = panel;
 
-    private constructor(
-        private readonly panel: vscode.WebviewPanel,
-        private readonly tracker: LspStateTracker
-    ) {
-        this._update();
-        this._disposables.push(
-            tracker.onDidChange(() => this._update()),
-            this.panel.webview.onDidReceiveMessage((msg) =>
-                this._handleMessage(msg)
-            )
-        );
+    const instance = new DashboardPanel(panel, tracker);
+    instance._disposables.push(
+      panel.onDidDispose(() => {
+        DashboardPanel._panel = undefined;
+        instance.dispose();
+      }),
+    );
+  }
+
+  private constructor(
+    private readonly panel: vscode.WebviewPanel,
+    private readonly tracker: LspStateTracker,
+  ) {
+    this._update();
+    this._disposables.push(
+      tracker.onDidChange(() => this._update()),
+      this.panel.webview.onDidReceiveMessage((msg) => this._handleMessage(msg)),
+    );
+  }
+
+  private _update(): void {
+    if (this._disposed) {
+      return;
     }
+    this.panel.webview.html = this._getHtml();
+  }
 
-    private _update(): void {
-        if (this._disposed) { return; }
-        this.panel.webview.html = this._getHtml();
+  private async _handleMessage(msg: { type: string; action?: string }): Promise<void> {
+    if (this._disposed) {
+      return;
     }
-
-    private async _handleMessage(msg: {
-        type: string;
-        action?: string;
-    }): Promise<void> {
-        if (this._disposed) { return; }
-        try {
-            switch (msg.action) {
-                case "reindex":
-                    await this.tracker.sendReindex();
-                    break;
-                case "clearCache":
-                    await this.tracker.sendClearCache();
-                    break;
-                case "restart":
-                    await vscode.commands.executeCommand("ivy.resetServer");
-                    break;
-                case "refresh":
-                    await this.tracker.refreshNow();
-                    break;
-                default:
-                    console.warn("[ivy-dashboard] Unknown action:", msg.action);
-                    break;
-            }
-        } catch (err) {
-            const detail = err instanceof Error ? err.message : String(err);
-            console.error("[ivy-dashboard] Action failed:", msg.action, err);
-            vscode.window.showErrorMessage(
-                `Ivy Dashboard: ${msg.action ?? "action"} failed — ${detail}`
-            );
-        }
+    try {
+      switch (msg.action) {
+        case 'reindex':
+          await this.tracker.sendReindex();
+          break;
+        case 'clearCache':
+          await this.tracker.sendClearCache();
+          break;
+        case 'restart':
+          await vscode.commands.executeCommand('ivy.resetServer');
+          break;
+        case 'refresh':
+          await this.tracker.refreshNow();
+          break;
+        default:
+          console.warn('[ivy-dashboard] Unknown action:', msg.action);
+          break;
+      }
+    } catch (err) {
+      const detail = err instanceof Error ? err.message : String(err);
+      console.error('[ivy-dashboard] Action failed:', msg.action, err);
+      vscode.window.showErrorMessage(`Ivy Dashboard: ${msg.action ?? 'action'} failed — ${detail}`);
     }
+  }
 
-    private _getHtml(): string {
-        const nonce = getNonce();
-        const s = this.tracker.serverStatus;
-        const stats = this.tracker.indexerStats;
-        const history = this.tracker.operationHistory;
-        const featureStatus = this.tracker.featureStatus;
+  private _getHtml(): string {
+    const nonce = getNonce();
+    const s = this.tracker.serverStatus;
+    const stats = this.tracker.indexerStats;
+    const history = this.tracker.operationHistory;
+    const featureStatus = this.tracker.featureStatus;
 
-        const modeColor = s?.mode === "full" ? "#4caf50" : "#ff9800";
-        const modeBadge = s
-            ? `<span class="badge" style="background:${modeColor}">${s.mode}</span>`
-            : "N/A";
+    const modeColor = s?.mode === 'full' ? '#4caf50' : '#ff9800';
+    const modeBadge = s
+      ? `<span class="badge" style="background:${modeColor}">${s.mode}</span>`
+      : 'N/A';
 
-        const opsRows = (history?.operations ?? [])
-            .slice(0, 20)
-            .map((op) => {
-                const icon = op.success ? "&#x2713;" : "&#x2717;";
-                const color = op.success ? "#4caf50" : "#f44336";
-                return `<tr>
+    const opsRows = (history?.operations ?? [])
+      .slice(0, 20)
+      .map((op) => {
+        const icon = op.success ? '&#x2713;' : '&#x2717;';
+        const color = op.success ? '#4caf50' : '#f44336';
+        return `<tr>
         <td style="color:${color}">${icon}</td>
         <td>${escapeHtml(op.type)}</td>
-        <td>${op.file ? escapeHtml(op.file.split("/").pop() ?? "") : "-"}</td>
+        <td>${op.file ? escapeHtml(op.file.split('/').pop() ?? '') : '-'}</td>
         <td>${op.duration.toFixed(1)}s</td>
         <td>${new Date(op.startTime).toLocaleTimeString()}</td>
       </tr>`;
-            })
-            .join("");
+      })
+      .join('');
 
-        const featureRows = (featureStatus?.features ?? [])
-            .map((f) => {
-                const color =
-                    f.status === "ready"
-                        ? "#4caf50"
-                        : f.status === "degraded"
-                          ? "#ff9800"
-                          : f.status === "loading"
-                            ? "#2196f3"
-                            : "#f44336";
-                const icon =
-                    f.status === "ready"
-                        ? "&#x2713;"
-                        : f.status === "degraded"
-                          ? "&#x26A0;"
-                          : f.status === "loading"
-                            ? "&#x21BB;"
-                            : "&#x2717;";
-                return `<tr>
+    const featureRows = (featureStatus?.features ?? [])
+      .map((f) => {
+        const color =
+          f.status === 'ready'
+            ? '#4caf50'
+            : f.status === 'degraded'
+              ? '#ff9800'
+              : f.status === 'loading'
+                ? '#2196f3'
+                : '#f44336';
+        const icon =
+          f.status === 'ready'
+            ? '&#x2713;'
+            : f.status === 'degraded'
+              ? '&#x26A0;'
+              : f.status === 'loading'
+                ? '&#x21BB;'
+                : '&#x2717;';
+        return `<tr>
         <td style="color:${color}">${icon}</td>
         <td>${escapeHtml(f.name)}</td>
         <td style="color:${color}">${escapeHtml(f.status)}</td>
         <td>${escapeHtml(f.reason)}</td>
       </tr>`;
-            })
-            .join("");
+      })
+      .join('');
 
-        const pd = this.tracker.pipelineDetail;
+    const pd = this.tracker.pipelineDetail;
 
-        const testMatrix = this.tracker.testFeatureMatrix;
-        const testMatrixRows = (testMatrix?.tests ?? [])
-            .map((t) => {
-                const file = escapeHtml(t.file.split("/").pop() ?? "");
-                const cells = Object.entries(t.features)
-                    .map(([, status]) => {
-                        const color =
-                            status === "ready"
-                                ? "#4caf50"
-                                : status === "degraded"
-                                  ? "#ff9800"
-                                  : "#f44336";
-                        const icon =
-                            status === "ready"
-                                ? "&#x2713;"
-                                : status === "degraded"
-                                  ? "&#x26A0;"
-                                  : "&#x2717;";
-                        return `<td style="color:${color};text-align:center">${icon}</td>`;
-                    })
-                    .join("");
-                return `<tr><td>${file}</td>${cells}</tr>`;
-            })
-            .join("");
-        const testFeatureHeaders =
-            testMatrix && testMatrix.tests.length > 0
-                ? Object.keys(testMatrix.tests[0].features)
-                      .map((k) => `<th>${escapeHtml(k.charAt(0).toUpperCase() + k.slice(1))}</th>`)
-                      .join("")
-                : "";
+    const testMatrix = this.tracker.testFeatureMatrix;
+    const testMatrixRows = (testMatrix?.tests ?? [])
+      .map((t) => {
+        const file = escapeHtml(t.file.split('/').pop() ?? '');
+        const cells = Object.entries(t.features)
+          .map(([, status]) => {
+            const color =
+              status === 'ready' ? '#4caf50' : status === 'degraded' ? '#ff9800' : '#f44336';
+            const icon =
+              status === 'ready' ? '&#x2713;' : status === 'degraded' ? '&#x26A0;' : '&#x2717;';
+            return `<td style="color:${color};text-align:center">${icon}</td>`;
+          })
+          .join('');
+        return `<tr><td>${file}</td>${cells}</tr>`;
+      })
+      .join('');
+    const testFeatureHeaders =
+      testMatrix && testMatrix.tests.length > 0
+        ? Object.keys(testMatrix.tests[0].features)
+            .map((k) => `<th>${escapeHtml(k.charAt(0).toUpperCase() + k.slice(1))}</th>`)
+            .join('')
+        : '';
 
-        const deepProg = this.tracker.deepIndexProgress;
-        const deepPct =
-            deepProg && deepProg.totalTests > 0
-                ? Math.round(
-                      (deepProg.completedTests / deepProg.totalTests) * 100
-                  )
-                : 0;
-        const deepStatusLabel = deepProg
-            ? deepProg.running
-                ? `Parsing: ${deepProg.completedTests}/${deepProg.totalTests} test files`
-                : `Complete: ${deepProg.completedTests}/${deepProg.totalTests}`
-            : "Not available";
-        const fileStatusRows = (deepProg?.fileStatuses ?? [])
-            .map((fs) => {
-                const icon = fs.deepParseSucceeded
-                    ? "&#x2713;"
-                    : fs.deepParseAttempted
-                      ? "&#x2717;"
-                      : "&#x25CB;";
-                const color = fs.deepParseSucceeded
-                    ? "#4caf50"
-                    : fs.deepParseAttempted
-                      ? "#f44336"
-                      : "#aaa";
-                const status = fs.deepParseSucceeded
-                    ? "deep"
-                    : fs.deepParseAttempted
-                      ? "failed"
-                      : "shallow";
-                return `<tr>
+    const deepProg = this.tracker.deepIndexProgress;
+    const deepPct =
+      deepProg && deepProg.totalTests > 0
+        ? Math.round((deepProg.completedTests / deepProg.totalTests) * 100)
+        : 0;
+    const deepStatusLabel = deepProg
+      ? deepProg.running
+        ? `Parsing: ${deepProg.completedTests}/${deepProg.totalTests} test files`
+        : `Complete: ${deepProg.completedTests}/${deepProg.totalTests}`
+      : 'Not available';
+    const fileStatusRows = (deepProg?.fileStatuses ?? [])
+      .map((fs) => {
+        const icon = fs.deepParseSucceeded
+          ? '&#x2713;'
+          : fs.deepParseAttempted
+            ? '&#x2717;'
+            : '&#x25CB;';
+        const color = fs.deepParseSucceeded
+          ? '#4caf50'
+          : fs.deepParseAttempted
+            ? '#f44336'
+            : '#aaa';
+        const status = fs.deepParseSucceeded
+          ? 'deep'
+          : fs.deepParseAttempted
+            ? 'failed'
+            : 'shallow';
+        return `<tr>
             <td style="color:${color}">${icon}</td>
-            <td>${escapeHtml(fs.file.split("/").pop() ?? "")}</td>
+            <td>${escapeHtml(fs.file.split('/').pop() ?? '')}</td>
             <td>${escapeHtml(status)}</td>
-            <td>${fs.parseError ? escapeHtml(fs.parseError) : "-"}</td>
+            <td>${fs.parseError ? escapeHtml(fs.parseError) : '-'}</td>
           </tr>`;
-            })
-            .join("");
+      })
+      .join('');
 
-        return `<!DOCTYPE html>
+    return `<!DOCTYPE html>
 <html><head>
 <meta http-equiv="Content-Security-Policy"
       content="default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-${nonce}';">
@@ -230,9 +214,9 @@ export class DashboardPanel {
 </style>
 </head><body>
   <div class="card">
-    <h2>Server ${modeBadge} v${escapeHtml(s?.version ?? "?")}</h2>
-    <p>Uptime: ${s ? formatDuration(s.uptimeSeconds) : "N/A"}</p>
-    <p>Indexing: ${escapeHtml(s?.indexingState ?? "unknown")}${s?.indexingError ? " - " + escapeHtml(s.indexingError) : ""}</p>
+    <h2>Server ${modeBadge} v${escapeHtml(s?.version ?? '?')}</h2>
+    <p>Uptime: ${s ? formatDuration(s.uptimeSeconds) : 'N/A'}</p>
+    <p>Indexing: ${escapeHtml(s?.indexingState ?? 'unknown')}${s?.indexingError ? ' - ' + escapeHtml(s.indexingError) : ''}</p>
   </div>
 
   <div class="card">
@@ -284,22 +268,32 @@ export class DashboardPanel {
       <div class="stat"><div class="value">${pd?.semanticModel.edgeCount ?? 0}</div><div class="label">Sem. Edges</div></div>
     </div>
     <h3 style="margin-top:12px">Tier 3 Compilation</h3>
-    <p>${pd?.tier3.running ? `&#x21BB; Compiling: ${escapeHtml((pd.tier3.currentFile ?? "").split("/").pop() ?? "")}` : pd?.tier3.fileCount ? `${pd.tier3.succeeded} passed, ${pd.tier3.failed} failed` : "No results yet"}</p>
-    ${pd?.tier3.lastFile ? `<p style="font-size:11px;opacity:0.7">Last: ${escapeHtml(pd.tier3.lastFile.split("/").pop() ?? "")}</p>` : ""}
-    ${pd?.compilation.running ? `
+    <p>${pd?.tier3.running ? `&#x21BB; Compiling: ${escapeHtml((pd.tier3.currentFile ?? '').split('/').pop() ?? '')}` : pd?.tier3.fileCount ? `${pd.tier3.succeeded} passed, ${pd.tier3.failed} failed` : 'No results yet'}</p>
+    ${pd?.tier3.lastFile ? `<p style="font-size:11px;opacity:0.7">Last: ${escapeHtml(pd.tier3.lastFile.split('/').pop() ?? '')}</p>` : ''}
+    ${
+      pd?.compilation.running
+        ? `
     <h3 style="margin-top:12px">Compilation</h3>
     <p>${pd.compilation.completed}/${pd.compilation.total} files</p>
     <div style="background:var(--vscode-editorWidget-border);border-radius:4px;height:8px;margin:4px 0">
-      <div style="background:#2196f3;height:100%;width:${Math.round((pd.compilation.completed/Math.max(pd.compilation.total,1))*100)}%;border-radius:4px;transition:width 0.3s"></div>
+      <div style="background:#2196f3;height:100%;width:${Math.round((pd.compilation.completed / Math.max(pd.compilation.total, 1)) * 100)}%;border-radius:4px;transition:width 0.3s"></div>
     </div>
-    ` : pd?.compilation.cachedFiles ? `<p style="margin-top:8px;font-size:11px;opacity:0.7">Compilation cache: ${pd.compilation.cachedFiles} files</p>` : ""}
-    ${pd?.bulk.running ? `
+    `
+        : pd?.compilation.cachedFiles
+          ? `<p style="margin-top:8px;font-size:11px;opacity:0.7">Compilation cache: ${pd.compilation.cachedFiles} files</p>`
+          : ''
+    }
+    ${
+      pd?.bulk.running
+        ? `
     <h3 style="margin-top:12px">Bulk Analysis</h3>
     <p>${pd.bulk.completed}/${pd.bulk.total} files</p>
     <div style="background:var(--vscode-editorWidget-border);border-radius:4px;height:8px;margin:4px 0">
-      <div style="background:#ff9800;height:100%;width:${Math.round((pd.bulk.completed/Math.max(pd.bulk.total,1))*100)}%;border-radius:4px;transition:width 0.3s"></div>
+      <div style="background:#ff9800;height:100%;width:${Math.round((pd.bulk.completed / Math.max(pd.bulk.total, 1)) * 100)}%;border-radius:4px;transition:width 0.3s"></div>
     </div>
-    ` : ""}
+    `
+        : ''
+    }
   </div>
 
   <div class="card">
@@ -322,12 +316,12 @@ export class DashboardPanel {
     function send(action) { vscode.postMessage({ type: 'action', action }); }
   </script>
 </body></html>`;
-    }
+  }
 
-    dispose(): void {
-        this._disposed = true;
-        DashboardPanel._panel = undefined;
-        const toDispose = this._disposables.splice(0);
-        toDispose.forEach((d) => d.dispose());
-    }
+  dispose(): void {
+    this._disposed = true;
+    DashboardPanel._panel = undefined;
+    const toDispose = this._disposables.splice(0);
+    toDispose.forEach((d) => d.dispose());
+  }
 }

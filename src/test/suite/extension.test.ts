@@ -1,5 +1,5 @@
-import * as assert from "assert";
-import * as vscode from "vscode";
+import * as assert from 'assert';
+import * as vscode from 'vscode';
 
 /**
  * Extension activation tests.
@@ -7,126 +7,88 @@ import * as vscode from "vscode";
  * These verify that the Ivy extension activates correctly and
  * registers the expected language contributions.
  */
-suite("Ivy Extension Activation", () => {
-    test("Extension is present in extensions list", () => {
-        // The extension may be identified by its package.json name.
-        // In development host, extensions are loaded from the dev path.
-        const allExtensions = vscode.extensions.all;
-        assert.ok(
-            allExtensions.length > 0,
-            "There should be at least one extension loaded"
-        );
+suite('Ivy Extension Activation', () => {
+  test('Extension is present in extensions list', () => {
+    // The extension may be identified by its package.json name.
+    // In development host, extensions are loaded from the dev path.
+    const allExtensions = vscode.extensions.all;
+    assert.ok(allExtensions.length > 0, 'There should be at least one extension loaded');
+  });
+
+  test('Ivy language is registered', async () => {
+    const doc = await vscode.workspace.openTextDocument({
+      language: 'ivy',
+      content: 'type foo',
+    });
+    assert.strictEqual(doc.languageId, 'ivy', "Language ID should be 'ivy'");
+    await vscode.commands.executeCommand('workbench.action.closeActiveEditor');
+  });
+
+  test('Configuration settings are accessible', () => {
+    const config = vscode.workspace.getConfiguration('ivy');
+
+    const pythonPath = config.get<string>('pythonPath');
+    assert.strictEqual(typeof pythonPath, 'string', 'ivy.pythonPath should be a string');
+
+    const lspEnabled = config.get<boolean>('lsp.enabled');
+    assert.strictEqual(typeof lspEnabled, 'boolean', 'ivy.lsp.enabled should be a boolean');
+
+    const lspArgs = config.get<string[]>('lsp.args');
+    assert.ok(Array.isArray(lspArgs), 'ivy.lsp.args should be an array');
+
+    const traceLevel = config.get<string>('lsp.trace.server');
+    assert.ok(
+      ['off', 'messages', 'verbose'].includes(traceLevel || 'off'),
+      'ivy.lsp.trace.server should be a valid trace level',
+    );
+  });
+
+  test('Test scope settings are accessible', () => {
+    const config = vscode.workspace.getConfiguration('ivy');
+
+    const scopeEnabled = config.get<boolean>('testScope.enabled');
+    assert.strictEqual(typeof scopeEnabled, 'boolean', 'ivy.testScope.enabled should be a boolean');
+    assert.strictEqual(scopeEnabled, true, 'Default testScope.enabled should be true');
+
+    const autoDetect = config.get<boolean>('testScope.autoDetect');
+    assert.strictEqual(
+      typeof autoDetect,
+      'boolean',
+      'ivy.testScope.autoDetect should be a boolean',
+    );
+    assert.strictEqual(autoDetect, true, 'Default testScope.autoDetect should be true');
+  });
+
+  test('Opening .ivy content triggers ivy language mode', async () => {
+    const doc = await vscode.workspace.openTextDocument({
+      language: 'ivy',
+      content: '#lang ivy1.7\ntype test_type\n',
     });
 
-    test("Ivy language is registered", async () => {
-        const doc = await vscode.workspace.openTextDocument({
-            language: "ivy",
-            content: "type foo",
-        });
-        assert.strictEqual(
-            doc.languageId,
-            "ivy",
-            "Language ID should be 'ivy'"
-        );
-        await vscode.commands.executeCommand(
-            "workbench.action.closeActiveEditor"
-        );
+    const editor = await vscode.window.showTextDocument(doc);
+    assert.strictEqual(editor.document.languageId, 'ivy', 'Editor should be in ivy language mode');
+
+    await vscode.commands.executeCommand('workbench.action.closeActiveEditor');
+  });
+
+  test('Comment toggling uses # prefix', async () => {
+    const doc = await vscode.workspace.openTextDocument({
+      language: 'ivy',
+      content: 'type foo\ntype bar\n',
     });
 
-    test("Configuration settings are accessible", () => {
-        const config = vscode.workspace.getConfiguration("ivy");
+    const editor = await vscode.window.showTextDocument(doc);
 
-        const pythonPath = config.get<string>("pythonPath");
-        assert.strictEqual(
-            typeof pythonPath,
-            "string",
-            "ivy.pythonPath should be a string"
-        );
+    // Select the first line.
+    editor.selection = new vscode.Selection(0, 0, 0, 8);
 
-        const lspEnabled = config.get<boolean>("lsp.enabled");
-        assert.strictEqual(
-            typeof lspEnabled,
-            "boolean",
-            "ivy.lsp.enabled should be a boolean"
-        );
+    // Toggle line comment.
+    await vscode.commands.executeCommand('editor.action.commentLine');
 
-        const lspArgs = config.get<string[]>("lsp.args");
-        assert.ok(
-            Array.isArray(lspArgs),
-            "ivy.lsp.args should be an array"
-        );
+    // The line should now start with #.
+    const firstLine = editor.document.lineAt(0).text;
+    assert.ok(firstLine.startsWith('#'), `Line should be commented with #, got: "${firstLine}"`);
 
-        const traceLevel = config.get<string>("lsp.trace.server");
-        assert.ok(
-            ["off", "messages", "verbose"].includes(traceLevel || "off"),
-            "ivy.lsp.trace.server should be a valid trace level"
-        );
-    });
-
-    test("Test scope settings are accessible", () => {
-        const config = vscode.workspace.getConfiguration("ivy");
-
-        const scopeEnabled = config.get<boolean>("testScope.enabled");
-        assert.strictEqual(
-            typeof scopeEnabled,
-            "boolean",
-            "ivy.testScope.enabled should be a boolean"
-        );
-        assert.strictEqual(scopeEnabled, true, "Default testScope.enabled should be true");
-
-        const autoDetect = config.get<boolean>("testScope.autoDetect");
-        assert.strictEqual(
-            typeof autoDetect,
-            "boolean",
-            "ivy.testScope.autoDetect should be a boolean"
-        );
-        assert.strictEqual(autoDetect, true, "Default testScope.autoDetect should be true");
-
-    });
-
-    test("Opening .ivy content triggers ivy language mode", async () => {
-        const doc = await vscode.workspace.openTextDocument({
-            language: "ivy",
-            content: "#lang ivy1.7\ntype test_type\n",
-        });
-
-        const editor = await vscode.window.showTextDocument(doc);
-        assert.strictEqual(
-            editor.document.languageId,
-            "ivy",
-            "Editor should be in ivy language mode"
-        );
-
-        await vscode.commands.executeCommand(
-            "workbench.action.closeActiveEditor"
-        );
-    });
-
-    test("Comment toggling uses # prefix", async () => {
-        const doc = await vscode.workspace.openTextDocument({
-            language: "ivy",
-            content: "type foo\ntype bar\n",
-        });
-
-        const editor = await vscode.window.showTextDocument(doc);
-
-        // Select the first line.
-        editor.selection = new vscode.Selection(0, 0, 0, 8);
-
-        // Toggle line comment.
-        await vscode.commands.executeCommand(
-            "editor.action.commentLine"
-        );
-
-        // The line should now start with #.
-        const firstLine = editor.document.lineAt(0).text;
-        assert.ok(
-            firstLine.startsWith("#"),
-            `Line should be commented with #, got: "${firstLine}"`
-        );
-
-        await vscode.commands.executeCommand(
-            "workbench.action.closeActiveEditor"
-        );
-    });
+    await vscode.commands.executeCommand('workbench.action.closeActiveEditor');
+  });
 });
