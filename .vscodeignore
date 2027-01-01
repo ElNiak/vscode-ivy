@@ -1,12 +1,17 @@
 .vscode/**
 .vscode-test/**
 src/**
+out/test/**
 node_modules/**
 .gitignore
 tsconfig.json
 .eslintrc.json
+.pre-commit-config.yaml
+.prettierignore
 esbuild.js
+esbuild.webview.js
 **/*.ts
 **/*.map
 package-lock.json
 .github/**
+scripts/**
