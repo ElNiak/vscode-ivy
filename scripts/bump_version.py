@@ -14,10 +14,15 @@ import re
 import subprocess
 import sys
 from pathlib import Path
+from typing import Optional
 
-# ── Per-repo config (only this section differs between repos) ────────────
+# ── Per-repo config: one entry per file ──────────────────────────────────
+# A "json" entry can name several places in its file. A copy of this script
+# from another repo may lack that, so do not replace the code below with it.
 VERSION_FILES = [
     ("package.json", "json", "version"),
+    # The lock file states the version twice: at the top and in the root package.
+    ("package-lock.json", "json", "version", ("packages", "", "version")),
 ]
 # ─────────────────────────────────────────────────────────────────────────
 
@@ -79,13 +84,18 @@ def resolve_version(arg: str) -> str:
     return arg
 
 
-def update_file(
+def prepare_update(
     filepath: str,
     handler_type: str,
     args: list,
     new_version: str,
-    dry_run: bool,
-) -> bool:
+) -> Optional[tuple[str, str]]:
+    """Check one file and work out its new text, without writing it.
+
+    Returns the new text and a description of the change, or None if the
+    pattern of a "regex" entry matches nothing. Exits if the file or a place
+    named in a "json" entry is missing.
+    """
     path = Path(filepath)
     if not path.exists():
         print(f"ERROR: {filepath} not found")
@@ -100,25 +110,29 @@ def update_file(
         )
         if count == 0:
             print(f"  WARNING: no match in {filepath}")
-            return False
-        if dry_run:
-            print(f"  Would update {filepath}")
-        else:
-            path.write_text(updated)
-            print(f"  Updated {filepath}")
-        return True
+            return None
+        return updated, filepath
 
     elif handler_type == "json":
-        key = args[0]
+        # Each argument names one place: a key, or a tuple of nested keys.
         data = json.loads(path.read_text())
-        old = data[key]
-        if dry_run:
-            print(f"  Would update {filepath}: {old} -> {new_version}")
-        else:
-            data[key] = new_version
-            path.write_text(json.dumps(data, indent=2) + "\n")
-            print(f"  Updated {filepath}: {old} -> {new_version}")
-        return True
+        old_versions = []
+        for location in args:
+            *parents, key = (location,) if isinstance(location, str) else location
+            holder = data
+            try:
+                for parent in parents:
+                    holder = holder[parent]
+                old_versions.append(holder[key])
+            except KeyError as missing:
+                print(f"ERROR: {filepath} has no {missing} entry")
+                sys.exit(1)
+            holder[key] = new_version
+        old = ", ".join(dict.fromkeys(old_versions))
+        return (
+            json.dumps(data, indent=2) + "\n",
+            f"{filepath}: {old} -> {new_version}",
+        )
 
     raise ValueError(f"unknown handler: {handler_type}")
 
@@ -127,12 +141,22 @@ def bump(
     new_version: str, dry_run: bool, no_commit: bool, no_tag: bool
 ) -> None:
     print(f"\nBumping to {new_version}:")
+    # Check every file before writing the first one, so that a missing file, or
+    # one without its version entry, leaves the others unchanged.
+    updates = []
+    for filepath, handler_type, *args in VERSION_FILES:
+        update = prepare_update(filepath, handler_type, args, new_version)
+        if update is not None:
+            updates.append((filepath, *update))
+
     files_changed = []
-    for entry in VERSION_FILES:
-        filepath, handler_type = entry[0], entry[1]
-        args = list(entry[2:])
-        if update_file(filepath, handler_type, args, new_version, dry_run):
-            files_changed.append(filepath)
+    for filepath, text, description in updates:
+        if dry_run:
+            print(f"  Would update {description}")
+        else:
+            Path(filepath).write_text(text)
+            print(f"  Updated {description}")
+        files_changed.append(filepath)
 
     if dry_run:
         print("\nDry run complete. No files modified.")

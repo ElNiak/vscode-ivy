@@ -5,177 +5,164 @@
  * across hide/show, subscribes to ModelDataProvider changes.
  */
 
-import * as vscode from "vscode";
-import { ModelDataProvider } from "../modelDataProvider";
-import { getNonce } from "../utils";
+import * as vscode from 'vscode';
+import { ModelDataProvider } from '../modelDataProvider';
+import { getNonce } from '../utils';
 
 /** Callback to manage reference-counted visibility (set by extension.ts). */
 let _setModelVisible: (consumerId: string, visible: boolean) => void = (_, v) => {};
 
 /** Called from extension.ts to inject the visibility management function. */
 export function setModelVisibleCallback(cb: (consumerId: string, visible: boolean) => void): void {
-    _setModelVisible = cb;
+  _setModelVisible = cb;
 }
 
 export class ModelVisualizationPanel {
-    private static _instance: ModelVisualizationPanel | undefined;
+  private static _instance: ModelVisualizationPanel | undefined;
 
-    private readonly _panel: vscode.WebviewPanel;
-    private readonly _disposables: vscode.Disposable[] = [];
+  private readonly _panel: vscode.WebviewPanel;
+  private readonly _disposables: vscode.Disposable[] = [];
 
-    private constructor(
-        panel: vscode.WebviewPanel,
-        extensionUri: vscode.Uri,
-        provider: ModelDataProvider,
-    ) {
-        this._panel = panel;
+  private constructor(
+    panel: vscode.WebviewPanel,
+    extensionUri: vscode.Uri,
+    provider: ModelDataProvider,
+  ) {
+    this._panel = panel;
 
-        // Set webview HTML
-        this._panel.webview.html = this._getHtml(
-            panel.webview,
-            extensionUri,
-        );
+    // Set webview HTML
+    this._panel.webview.html = this._getHtml(panel.webview, extensionUri);
 
-        // Listen for data changes
-        this._disposables.push(
-            provider.onDidChange(() => this._sendData(provider)),
-        );
+    // Listen for data changes
+    this._disposables.push(provider.onDidChange(() => this._sendData(provider)));
 
-        // Listen for webview messages
-        this._panel.webview.onDidReceiveMessage(
-            (msg) => {
-                switch (msg.type) {
-                    case "webviewReady":
-                        this._sendData(provider);
-                        provider.refreshGraphs();
-                        break;
-                    case "requestRefresh":
-                        provider.refreshNow();
-                        provider.refreshGraphs();
-                        break;
-                    case "navigateToSource":
-                        if (msg.file && msg.line !== undefined) {
-                            const uri = vscode.Uri.file(msg.file);
-                            vscode.window.showTextDocument(uri, {
-                                selection: new vscode.Range(
-                                    msg.line, 0, msg.line, 0,
-                                ),
-                            }).then(undefined, (err) => {
-                                vscode.window.showWarningMessage(
-                                    `Ivy: Could not open ${msg.file}: ${err instanceof Error ? err.message : String(err)}`
-                                );
-                            });
-                        }
-                        break;
-                }
-            },
-            undefined,
-            this._disposables,
-        );
+    // Listen for webview messages
+    this._panel.webview.onDidReceiveMessage(
+      (msg) => {
+        switch (msg.type) {
+          case 'webviewReady':
+            this._sendData(provider);
+            provider.refreshGraphs();
+            break;
+          case 'requestRefresh':
+            provider.refreshNow();
+            provider.refreshGraphs();
+            break;
+          case 'navigateToSource':
+            if (msg.file && msg.line !== undefined) {
+              const uri = vscode.Uri.file(msg.file);
+              vscode.window
+                .showTextDocument(uri, {
+                  selection: new vscode.Range(msg.line, 0, msg.line, 0),
+                })
+                .then(undefined, (err) => {
+                  vscode.window.showWarningMessage(
+                    `Ivy: Could not open ${msg.file}: ${err instanceof Error ? err.message : String(err)}`,
+                  );
+                });
+            }
+            break;
+        }
+      },
+      undefined,
+      this._disposables,
+    );
 
-        // Track visibility for polling via reference counting
-        this._panel.onDidChangeViewState(
-            (e) => _setModelVisible("visualizationPanel", e.webviewPanel.visible),
-            undefined,
-            this._disposables,
-        );
+    // Track visibility for polling via reference counting
+    this._panel.onDidChangeViewState(
+      (e) => _setModelVisible('visualizationPanel', e.webviewPanel.visible),
+      undefined,
+      this._disposables,
+    );
 
-        // Cleanup on dispose
-        this._panel.onDidDispose(
-            () => {
-                ModelVisualizationPanel._instance = undefined;
-                _setModelVisible("visualizationPanel", false);
-                for (const d of this._disposables) {
-                    d.dispose();
-                }
-            },
-            undefined,
-            [],
-        );
+    // Cleanup on dispose
+    this._panel.onDidDispose(
+      () => {
+        ModelVisualizationPanel._instance = undefined;
+        _setModelVisible('visualizationPanel', false);
+        for (const d of this._disposables) {
+          d.dispose();
+        }
+      },
+      undefined,
+      [],
+    );
+  }
+
+  static show(context: vscode.ExtensionContext, provider: ModelDataProvider): void {
+    if (ModelVisualizationPanel._instance) {
+      ModelVisualizationPanel._instance._panel.reveal();
+      return;
     }
 
-    static show(
-        context: vscode.ExtensionContext,
-        provider: ModelDataProvider,
-    ): void {
-        if (ModelVisualizationPanel._instance) {
-            ModelVisualizationPanel._instance._panel.reveal();
-            return;
-        }
+    const panel = vscode.window.createWebviewPanel(
+      'ivyModelVisualization',
+      'Ivy Model Visualization',
+      vscode.ViewColumn.Beside,
+      {
+        enableScripts: true,
+        retainContextWhenHidden: true,
+        localResourceRoots: [vscode.Uri.joinPath(context.extensionUri, 'out')],
+      },
+    );
 
-        const panel = vscode.window.createWebviewPanel(
-            "ivyModelVisualization",
-            "Ivy Model Visualization",
-            vscode.ViewColumn.Beside,
-            {
-                enableScripts: true,
-                retainContextWhenHidden: true,
-                localResourceRoots: [
-                    vscode.Uri.joinPath(context.extensionUri, "out"),
-                ],
-            },
-        );
+    ModelVisualizationPanel._instance = new ModelVisualizationPanel(
+      panel,
+      context.extensionUri,
+      provider,
+    );
 
-        ModelVisualizationPanel._instance = new ModelVisualizationPanel(
-            panel,
-            context.extensionUri,
-            provider,
-        );
+    _setModelVisible('visualizationPanel', true);
+  }
 
-        _setModelVisible("visualizationPanel", true);
+  private _sendData(provider: ModelDataProvider): void {
+    const webview = this._panel.webview;
+    if (provider.actionRequirements) {
+      webview.postMessage({
+        type: 'updateActionRequirements',
+        data: provider.actionRequirements,
+      });
     }
-
-    private _sendData(provider: ModelDataProvider): void {
-        const webview = this._panel.webview;
-        if (provider.actionRequirements) {
-            webview.postMessage({
-                type: "updateActionRequirements",
-                data: provider.actionRequirements,
-            });
-        }
-        if (provider.modelSummary) {
-            webview.postMessage({
-                type: "updateModelSummary",
-                data: provider.modelSummary,
-            });
-        }
-        if (provider.dependencyGraph) {
-            webview.postMessage({
-                type: "updateDependencyGraph",
-                data: provider.dependencyGraph,
-            });
-        }
-        if (provider.stateMachine) {
-            webview.postMessage({
-                type: "updateStateMachine",
-                data: provider.stateMachine,
-            });
-        }
-        if (provider.coverageGaps) {
-            webview.postMessage({
-                type: "updateCoverageGaps",
-                data: provider.coverageGaps,
-            });
-        }
-        if (provider.layeredOverview) {
-            webview.postMessage({
-                type: "updateLayeredOverview",
-                data: provider.layeredOverview,
-            });
-        }
+    if (provider.modelSummary) {
+      webview.postMessage({
+        type: 'updateModelSummary',
+        data: provider.modelSummary,
+      });
     }
+    if (provider.dependencyGraph) {
+      webview.postMessage({
+        type: 'updateDependencyGraph',
+        data: provider.dependencyGraph,
+      });
+    }
+    if (provider.stateMachine) {
+      webview.postMessage({
+        type: 'updateStateMachine',
+        data: provider.stateMachine,
+      });
+    }
+    if (provider.coverageGaps) {
+      webview.postMessage({
+        type: 'updateCoverageGaps',
+        data: provider.coverageGaps,
+      });
+    }
+    if (provider.layeredOverview) {
+      webview.postMessage({
+        type: 'updateLayeredOverview',
+        data: provider.layeredOverview,
+      });
+    }
+  }
 
-    private _getHtml(
-        webview: vscode.Webview,
-        extensionUri: vscode.Uri,
-    ): string {
-        const scriptUri = webview.asWebviewUri(
-            vscode.Uri.joinPath(extensionUri, "out", "webview", "model.js"),
-        );
+  private _getHtml(webview: vscode.Webview, extensionUri: vscode.Uri): string {
+    const scriptUri = webview.asWebviewUri(
+      vscode.Uri.joinPath(extensionUri, 'out', 'webview', 'model.js'),
+    );
 
-        const nonce = getNonce();
+    const nonce = getNonce();
 
-        return `<!DOCTYPE html>
+    return `<!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="UTF-8">
@@ -259,5 +246,5 @@ export class ModelVisualizationPanel {
     <script nonce="${nonce}" src="${scriptUri}"></script>
 </body>
 </html>`;
-    }
+  }
 }
